@@ -62,18 +62,22 @@ ERR = "#e8735e"
 FONT = "Microsoft YaHei UI"
 KEYS = ["景别", "人数", "朝向", "主体", "动作", "场景", "光线", "情绪"]
 FIELD_ORDER = ["景别", "人数", "朝向", "主体", "动作", "场景", "光线", "情绪"]
-# 扩展字段：前三个让模型判（单帧可靠），运镜只从文件名导入时填，模型不参与
-EXTRA_KEYS = ["风格", "色调", "字幕", "运镜"]
+# 扩展字段：前四个让模型判（单帧可靠），运镜只从文件名导入时填，模型不参与
+EXTRA_KEYS = ["风格", "色调", "字幕", "美学", "运镜"]
 TAG_KEYS = KEYS + EXTRA_KEYS
 STYLE_SET = {"赛璐璐", "厚涂", "水彩", "3D", "实拍", "线稿"}
 TONE_SET = {"冷", "暖", "中性", "黑白", "高饱和", "低饱和"}
 SUB_SET = {"有", "无"}
+AESTH_SET = {"优", "良", "中", "差"}
 CAM_SET = {"固定", "推", "拉", "摇", "移", "跟", "慢镜头", "第一人称", "手持", "变速"}
 STYLE_ALIAS = {"赛璐璐风格": "赛璐璐", "水彩画": "水彩", "写实": "实拍", "真人": "实拍",
                "3d": "3D", "3D渲染": "3D", "线稿风": "线稿"}
 TONE_ALIAS = {"冷色调": "冷", "暖色调": "暖", "黑白画面": "黑白", "鲜艳": "高饱和",
               "灰暗": "低饱和", "灰色": "低饱和"}
 SUB_ALIAS = {"有字幕": "有", "无字幕": "无", "没有": "无", "是": "有", "否": "无"}
+AESTH_ALIAS = {"优秀": "优", "极佳": "优", "很好": "优", "较好": "良", "良好": "良",
+               "不错": "良", "一般": "中", "普通": "中", "凑合": "中",
+               "较差": "差", "很差": "差", "低": "差", "糊": "差"}
 # 手写文件名里的对应词
 NAME_STYLE = {"水彩": "水彩", "厚涂": "厚涂", "赛璐璐": "赛璐璐", "实拍": "实拍",
               "线稿": "线稿", "3d": "3D", "3D": "3D"}
@@ -106,9 +110,10 @@ PROMPT = """这是一段动画短片的 {n} 张连续画面。逐项如实标注
 "风格"：画风，填 赛璐璐/厚涂/水彩/3D/实拍/线稿
 "色调"：整体色调，填 冷/暖/中性/黑白/高饱和/低饱和
 "字幕"：画面里有没有字幕、台词或界面文字，填 有/无
+"美学"：按构图、光影、清晰度、氛围综合判断——构图讲究、光影漂亮、画面干净填"优"；整体不错但有小瑕疵填"良"；能看、没什么亮点填"中"；构图混乱、模糊、过曝或过暗填"差"
 
 JSON 示例：
-{{"人数":"单人","景别":"近景","朝向":"侧脸","主体":"少女 金发","动作":"回头","场景":"街道","光线":"夜晚","情绪":"孤独","风格":"赛璐璐","色调":"冷","字幕":"无"}}"""
+{{"人数":"单人","景别":"近景","朝向":"侧脸","主体":"少女 金发","动作":"回头","场景":"街道","光线":"夜晚","情绪":"孤独","风格":"赛璐璐","色调":"冷","字幕":"无","美学":"良"}}"""
 
 
 # ---------------- 工具函数 ----------------
@@ -346,6 +351,7 @@ def parse_tags(text):
     out["风格"] = enum_field(_flat(d.get("风格")), STYLE_SET, STYLE_ALIAS)
     out["色调"] = enum_field(_flat(d.get("色调")), TONE_SET, TONE_ALIAS)
     out["字幕"] = enum_field(_flat(d.get("字幕")), SUB_SET, SUB_ALIAS)
+    out["美学"] = enum_field(_flat(d.get("美学")), AESTH_SET, AESTH_ALIAS)
     out["运镜"] = ""  # 运镜只从文件名导入时填，模型只看静帧，不让它猜
 
     shot = SHOT_MAP.get(out["景别"], out["景别"])
@@ -562,7 +568,7 @@ function esc(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 const DATA = __DATA__;
-const KEYMAP = {景别:'s', 人数:'n', 朝向:'d', 光线:'l', 情绪:'m', 场景:'p', 风格:'g', 色调:'h', 字幕:'u', 运镜:'v', 作品:'w'};
+const KEYMAP = {景别:'s', 人数:'n', 朝向:'d', 光线:'l', 情绪:'m', 场景:'p', 风格:'g', 色调:'h', 字幕:'u', 美学:'j', 运镜:'v', 作品:'w'};
 const state = {}; Object.keys(KEYMAP).forEach(k => state[k] = new Set());
 const grid = document.getElementById('grid'), cnt = document.getElementById('cnt');
 document.getElementById('tot').textContent = DATA.items.length;
@@ -764,9 +770,9 @@ def write_gallery(rows, data_dir, clips_dir, thumbs_dir, lib_mode, log, prog, st
     detail("抽缩略图并生成筛选页")
     prog(p0)
     items = []
-    facets_src = {k: collections.Counter() for k in ("景别", "人数", "朝向", "光线", "情绪", "场景", "风格", "色调", "字幕", "运镜")}
+    facets_src = {k: collections.Counter() for k in ("景别", "人数", "朝向", "光线", "情绪", "场景", "风格", "色调", "字幕", "美学", "运镜")}
     keymap = {"景别": "s", "人数": "n", "朝向": "d", "光线": "l", "情绪": "m", "场景": "p",
-              "风格": "g", "色调": "h", "字幕": "u", "运镜": "v"}
+              "风格": "g", "色调": "h", "字幕": "u", "美学": "j", "运镜": "v"}
     for i, item in enumerate(rows):
         if stop_event.is_set():
             raise Cancelled()
@@ -803,7 +809,7 @@ def write_gallery(rows, data_dir, clips_dir, thumbs_dir, lib_mode, log, prog, st
                       "o": row.get("主体", ""), "a": row.get("动作", ""),
                       "p": row.get("场景", ""), "l": row.get("光线", ""), "m": row.get("情绪", ""),
                       "g": row.get("风格", ""), "h": row.get("色调", ""),
-                      "u": row.get("字幕", ""), "v": row.get("运镜", "")})
+                      "u": row.get("字幕", ""), "j": row.get("美学", ""), "v": row.get("运镜", "")})
         for label, key in keymap.items():
             for tok in str(row.get(label, "")).split():
                 if tok and tok != "无":
@@ -1067,7 +1073,7 @@ def build_library_index(root_dir, log, prog, stage, detail, stop_event):
              if not d.startswith("_") and os.path.isdir(os.path.join(root_dir, d))]
     items, csv_rows = [], []
     facets = {k: collections.Counter() for k in ("景别", "人数", "朝向", "光线", "情绪", "场景",
-                                                  "风格", "色调", "字幕", "运镜")}
+                                                  "风格", "色调", "字幕", "美学", "运镜")}
     work_count = 0
     for wi, w in enumerate(works):
         if stop_event.is_set():
@@ -1098,7 +1104,7 @@ def build_library_index(root_dir, log, prog, stage, detail, stop_event):
                           "a": r.get("动作", ""), "p": r.get("场景", ""),
                           "l": r.get("光线", ""), "m": r.get("情绪", ""),
                           "g": r.get("风格", ""), "h": r.get("色调", ""),
-                          "u": r.get("字幕", ""), "v": r.get("运镜", ""),
+                          "u": r.get("字幕", ""), "j": r.get("美学", ""), "v": r.get("运镜", ""),
                           "w": w})
             for k in facets:
                 for tok in str(r.get(k, "")).split():
@@ -1278,7 +1284,7 @@ def run_pipeline(src, out, nframes, make_gallery, resume, lib_mode, log, prog, s
                         msgs, tokenize=True, add_generation_prompt=True,
                         return_dict=True, return_tensors="pt").to(an.device)
                     with torch.no_grad():
-                        o = an._model.generate(**inputs, max_new_tokens=320, do_sample=False,
+                        o = an._model.generate(**inputs, max_new_tokens=400, do_sample=False,
                                                repetition_penalty=1.05,
                                                eos_token_id=an._processor.tokenizer.eos_token_id)
                     raw = an._processor.tokenizer.decode(o[0][inputs["input_ids"].shape[1]:],
